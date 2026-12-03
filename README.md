@@ -36,6 +36,7 @@ https://claude.ai/artifact/DQMxkA3pZoA7kN91EMRcBV （※作成者のみ閲覧可
 | [docs/glossary.md](docs/glossary.md) | 用語集（NLSpec, Digital Twin Universe, Harness Engineering, Holdout Scenario …） |
 | [templates/factory-design-checklist.md](templates/factory-design-checklist.md) | 自社でファクトリーを設計するためのチェックリスト |
 | [templates/label-state-machine.md](templates/label-state-machine.md) | GitHubラベルをステートマシンにする最小構成の設計例 |
+| [docs/notes/gke-agent-substrate/actor-template-deployment.md](docs/notes/gke-agent-substrate/actor-template-deployment.md) | （別トピックのメモ）GKE Agent Substrate の ActorTemplate を、CIにクラスタ権限を渡さずGitOpsで反映する方法 |
 
 ## 全体像（1枚）
 
