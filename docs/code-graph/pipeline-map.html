@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>コードグラフの処理と選択</title>
+<meta name="claude:search" content="コードを解析してSpanner Graphに入れるまでの処理の流れと、各段階の選択肢をまとめた図解。言語を選ぶと、おすすめの経路が青く表示される。CodeGraph、spannercg、SCIP、自作の担当範囲、分岐表、精度の比較、用語の整理を含む。フローチャート、意思決定マップ。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Noto+Sans+JP:wght@400;700&family=Space+Grotesk:wght@600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#10131c,#eef1fa);--mut:light-dark(#4d5568,#a9b3cb);--zone:light-dark(#eef2ff,#141a30);--line:light-dark(#b9c3dd,#3a4568);--co:light-dark(#1240e0,#7f9bff);--on:light-dark(#fff,#0a0d18);--hot:light-dark(#b3261e,#ff9a8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 Inter,"Noto Sans JP",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk","Noto Sans JP",sans-serif;line-height:1.25;margin:0;text-wrap:balance}
+h2{font-size:clamp(22px,3vw,30px);margin-bottom:8px}h3{font-size:17px}p{margin:0 0 12px;max-width:68ch}
+.band{padding:clamp(28px,4vw,56px) max(16px,calc((100vw - 1160px)/2))}.zone{background:var(--zone)}
+.mut{color:var(--mut)}small{font-size:13px;line-height:1.5}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:start;vertical-align:top;padding:10px 12px 10px 0;border-bottom:1px solid var(--line)}th{font-size:14px}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:block;padding:12px 0;border-bottom:1px solid var(--line)}.stack td{display:block;border:0;padding:2px 0}.stack td:first-child{font-weight:700}.stack td[data-l]::before{content:attr(data-l) "：";color:var(--mut);font-size:13px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+.top{background:#1240e0;color:#fff;padding-block:26px 22px}.top h1{font-size:clamp(28px,4.4vw,44px)}.top p{margin:10px 0 0;max-width:62ch}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}.pick button{min-height:44px;padding:0 18px;font:600 16px Inter,sans-serif;border:2px solid #fff;background:transparent;color:#fff;border-radius:4px;cursor:pointer}
+.pick button[aria-pressed=true]{background:#fff;color:#1240e0}.pick button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#say{min-height:3.3em;font-weight:600}
+</style>
+<header class="band top"><h1>コードグラフの処理と選択</h1>
+<p>処理の順番は決まっています。選ぶ必要があるのは、主に「名前解決」と「DB解析」です。言語を選ぶと、おすすめの経路が青くなります。</p>
+<div class="pick" role="group" aria-label="言語"><button id="b-py" data-v="py" aria-pressed="true">Python</button><button id="b-go" data-v="go" aria-pressed="false">Go</button><button id="b-ja" data-v="ja" aria-pressed="false">Java</button><button id="b-tf" data-v="tf" aria-pressed="false">Terraform</button></div>
+<p id="say" aria-live="polite">SCIPを作ってspannercgに渡します。まず依存ライブラリなしで始めます。</p></header>
+
+<style>
+.st{display:grid;grid-template-columns:230px minmax(0,1fr);gap:6px 28px;position:relative;padding:0 0 34px}
+.st:not(:last-child)::after{content:"";position:absolute;left:10px;top:26px;bottom:2px;width:2px;background:var(--line)}
+.st:not(:last-child)::before{content:"";position:absolute;left:5px;bottom:0;border:6px solid transparent;border-top:9px solid var(--line);border-bottom:0}
+.nm{padding-left:34px;position:relative}.nm::before{content:"";position:absolute;left:2px;top:3px;width:18px;height:18px;border-radius:50%;background:var(--bg);border:4px solid var(--ink);z-index:1}
+.st.fork .nm::before{border-radius:2px;transform:rotate(45deg);border-color:var(--co)}
+.tag{display:inline-block;font-size:13px;font-weight:600;margin-top:4px;color:var(--mut)}.fork .tag{color:var(--co)}
+.op{border:1.5px solid var(--line);border-radius:4px;padding:10px 14px;background:var(--bg);transition:background .2s,color .2s}
+.op b{display:block}.op small{display:block;color:var(--mut)}.op.on{background:var(--co);border-color:var(--co);color:var(--on)}.op.on small{color:inherit}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px}
+.q{font-weight:700;margin:0 0 8px}.br{display:grid;grid-template-columns:1fr 1fr;gap:18px}.br>div{border-top:3px solid var(--line);padding-top:8px}.br>div.on{border-color:var(--co)}
+.yn{font-size:14px;font-weight:700;margin:0 0 8px}.sub{margin:12px 0 0;padding-left:14px;border-left:3px solid var(--line)}.sub .q{font-size:15px}.sub.on{border-color:var(--co)}
+@media(max-width:760px){.st{grid-template-columns:minmax(0,1fr)}.st>:nth-child(2){margin-left:34px}.br{grid-template-columns:minmax(0,1fr)}}
+</style>
+<main><section class="band" id="flow"><h2>全体の流れ</h2><p class="mut">丸は1通りに決まる工程、ひし形は選ぶ工程です。</p><div style="height:14px"></div>
+
+<div class="st"><div class="nm"><h3>ソースと差分の取得</h3><span class="tag">決定済み</span></div><div class="row"><div class="op on"><b>1時間ごとに確認</b><small>前回のcommitと比べ、変更のないrepoは飛ばす</small></div><div class="op"><b>mainへのマージで起動</b><small>将来の希望。後ろの処理は同じ</small></div></div></div>
+
+<div class="st"><div class="nm"><h3>Factを作る</h3><span class="tag">ほぼ1通り</span></div><div class="op on"><b>1ファイルずつ木にして、書いてあることを写す</b><small>関数、import、呼び出しなど。CodeGraphとspannercgが内部で行う</small></div></div>
+
+<div class="st fork"><div class="nm"><h3>名前解決（link）</h3><span class="tag">選ぶ：精度と手間が変わる</span></div><div>
+<p class="q">SCIPを作れるか？</p><div class="br">
+<div data-l="py go"><p class="yn">作れる</p><div class="op" data-l="py go"><b>SCIPの答えを使う</b><small>SCIPのツールが別にソースを読んで答えを作り、spannercgが取り込む。3つの中で最も漏れが少ない</small></div>
+<div class="sub" data-l="py go"><p class="q">依存ライブラリを入れるか？</p><div class="row"><div class="op" data-l="py"><b>入れない</b><small>Pythonでは精度がほぼ同じ。認証も不要</small></div><div class="op" data-l="go"><b>入れる</b><small>外部ライブラリへの参照も取れる。Goはこちらの見込み（未検証）</small></div></div></div></div>
+<div data-l="ja tf"><p class="yn">作れない、または手間に合わない</p><div class="row"><div class="op" data-l="ja tf"><b>spannercgの推理</b><small>ツールを1つに揃えられる</small></div><div class="op"><b>CodeGraphの推理</b><small>SCIPなしならこちらが正確。SCIPを使うrepoが少ない場合の代替案</small></div></div></div>
+</div></div></div>
+
+<div class="st"><div class="nm"><h3>APIの入口を見つける</h3><span class="tag">ツールに内蔵</span></div><div class="row"><div class="op" data-l="py go ja"><b>内蔵のプラグインを使う</b><small>FastAPI、Spring、GoのHTTPルーターなど</small></div><div class="op" data-l="py"><b>足りない分を自作で補う</b><small>spannercgは、FastAPIのprefixをつながない</small></div></div></div>
+
+<div class="st"><div class="nm"><h3>グラフをSQLiteに出す</h3><span class="tag">ほぼ1通り</span></div><div class="op on"><b>アダプターで自分たちの形とIDに変える</b><small>ここで切り離すので、前の工程のツールは後から替えられる</small></div></div>
+
+<div class="st fork"><div class="nm"><h3>DB解析</h3><span class="tag">自作：repoの書き方で変わる</span></div><div><p class="q">コードはどうやってDBに触るか？（混在なら全部使う）</p><div class="row"><div class="op" data-l="py go ja"><b>ORM</b><small>モデルとテーブル名を対応させ、操作から読み書きを決める</small></div><div class="op" data-l="py go ja"><b>SQLファイル</b><small>読み込むファイルをたどり、SQLパーサーに渡す</small></div><div class="op" data-l="py go ja"><b>コード内のSQL</b><small>文字列の代入元をたどる。実行時に決まるものは「不明」</small></div></div></div></div>
+
+<div class="st"><div class="nm"><h3>repo間とCI/CDをつなぐ</h3><span class="tag">自作：後から足す</span></div><div class="op on"><b>設定ファイルに書かれた名前で照合する</b><small>go.mod、pyproject.toml、Terraformのsource、GitHub Actionsのuses</small></div></div>
+
+<div class="st"><div class="nm"><h3>Spanner Graphに書く</h3><span class="tag">決定済み</span></div><div class="op on"><b>orgごとに1データベース。差分だけ書く</b><small>Agentには、影響範囲と「不明」な箇所を返す</small></div></div>
+</section>
+
+<style>
+.lane{display:grid;grid-template-columns:minmax(0,1.5fr) repeat(4,minmax(0,1fr));gap:4px;font-size:14px;margin-top:18px}.lane>*{padding:9px 6px;overflow-wrap:anywhere}.lane .h{font-weight:700;align-self:end}.lane .c{text-align:center;color:var(--mut)}.lane .f{background:var(--co);color:var(--on);font-weight:600}.lane .p{background:var(--bg);color:var(--ink);box-shadow:inset 0 0 0 2px var(--co)}
+@media(max-width:600px){.lane{font-size:13px}.lane>*{padding:8px 3px}}
+</style>
+<style>
+.mg{display:grid;grid-template-columns:1fr 1fr;gap:12px 18px;margin:18px 0 6px}.mg .w{grid-column:1/-1;text-align:center}.mg>div{border:1.5px solid var(--line);border-radius:4px;background:var(--bg);padding:12px 14px}.mg ol{margin:6px 0 0;padding-left:1.3em}.mg .ar{border:0;background:none;padding:0;text-align:center;color:var(--mut);font-size:14px}.mg small{display:block;margin-top:4px}.mg .z{background:var(--co);color:var(--on);border-color:var(--co)}
+.sp{display:flex;margin:6px 0 14px;font-size:14px;font-weight:600}.sp span{padding:9px 10px;background:var(--line)}.sp .k{background:var(--co);color:var(--on)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:8px 48px;margin-top:22px}
+</style>
+<section class="band zone"><h2>どこからどこまでを担当するか</h2><p>SCIPのツールは、ソースを読むところから名前解決までを自力で行います。ただし、出すのは「どの名前が何を指すか」の一覧までで、グラフにはしません。</p>
+<div class="lane" id="lane"></div>
+<h3 style="margin-top:36px">SCIPを使うとき、ソースは2回読まれる</h3>
+<div class="mg"><div class="w"><b>ソースコード</b></div><div class="ar">↓ spannercgが読む</div><div class="ar">↓ SCIPのツールが読む</div>
+<div><b>spannercg</b><ol><li>木にする</li><li>関数やクラスを見つける</li><li>importとAPIの入口を見つける</li></ol></div><div><b>scip-python など</b><ol><li>木にする</li><li>型を調べる</li><li>名前が何を指すか決める</li></ol></div>
+<div class="ar">↓ 関数の一覧と行の範囲</div><div class="ar">↓ index.scip（行と名前の一覧）</div>
+<div class="w z"><b>spannercgが、行の位置で合わせてグラフにする</b><small>9行目はfindの中（spannercg）＋ 9行目のgetはUserRepo.get（SCIP）→ findからUserRepo.getへの辺</small></div></div>
+<div class="two"><div><h3>SCIPを使っても、spannercgの仕事は残る</h3><p>置き換わるのは、名前を推理する部分です。関数の一覧、親子関係、import、APIの入口、差分更新、SQLiteへの保存はspannercgが行います。</p></div>
+<div><h3>Flaskのグラフの内訳</h3><small>関数などのノード 2,705個</small><div class="sp"><span style="width:100%">すべてspannercg</span></div><small>呼び出しの辺 1,382本</small><div class="sp"><span class="k" style="width:100%">すべてSCIPの答えから</span></div><small>すべての辺 5,699本</small><div class="sp"><span style="width:54%">spannercg 54%</span><span class="k" style="width:46%">SCIP 46%</span></div></div></div>
+</section>
+
+<style>
+.bars{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:28px 48px;margin:18px 0}.b{margin:10px 0}.b div{display:flex;justify-content:space-between;gap:12px}.b i{display:block;height:14px;background:var(--line);margin-top:4px}.b.k i{background:var(--co)}
+</style>
+<section class="band"><h2>名前解決の選び方で、見つかる量が変わる</h2><p>テスト中に実際に起きた関数の呼び出しのうち、グラフで見つけた割合です。Pythonの公開repo 2つで測りました。</p><div class="bars" id="bars"></div>
+<p>つなぎ先の正しさは、CodeGraphが98.6%と99.2%、SCIPなしのspannercgが92.4%と91.4%でした（Flask、httpxの順。SCIPを正解の代わりにして採点）。</p><p class="mut"><small>Go、Java、実際に使うrepoでは未計測です。デコレータの内側の関数も数えるため、漏れは多めに出ています。</small></p></section>
+
+<section class="band zone"><h2>SCIPの「依存あり・なし」はモードではない</h2><p>切り替えの設定があるわけではなく、<strong>実行する環境に依存ライブラリが入っていれば使われます</strong>。言語によって、なくても動くかが違います。</p>
+<div class="scroll"><table class="stack"><thead><tr><th>言語</th><th>依存ライブラリ</th><th>ビルド</th><th>最初の方針</th></tr></thead><tbody>
+<tr><td>Python</td><td data-l="依存">なくてもよい（確認済み）</td><td data-l="ビルド">不要</td><td data-l="方針">依存なしでSCIPを作る</td></tr>
+<tr><td>Go</td><td data-l="依存">必要になる見込み（未検証）</td><td data-l="ビルド">未検証</td><td data-l="方針">試して、作れれば使う</td></tr>
+<tr><td>Java</td><td data-l="依存">必要</td><td data-l="ビルド">必要。準備が重い</td><td data-l="方針">最初はSCIPなし</td></tr>
+<tr><td>Terraform</td><td data-l="依存">対象外</td><td data-l="ビルド">対象外</td><td data-l="方針">SCIPなし</td></tr></tbody></table></div>
+<p style="margin-top:16px">依存なしの弱点は、外部ライブラリへの参照がほとんど取れないことです。repo間のつながりは設定ファイルから作って補います。</p></section>
+
+<section class="band"><h2>DB解析は、2つの質問で決まる</h2><p>触り方（上の図）とは別に、テーブルの定義がどこにあるかでも方法が変わります。</p>
+<div class="scroll"><table class="stack"><thead><tr><th>テーブルの定義</th><th>読み方</th></tr></thead><tbody>
+<tr><td>SQLファイル</td><td>CREATE TABLEをSQLパーサーで読む</td></tr><tr><td>マイグレーション</td><td>順番に適用して、最終形を求める</td></tr><tr><td>ORMだけ</td><td>モデルのテーブル名とカラムから作る</td></tr><tr><td>定義なし（手動管理）</td><td>クエリに出た名前で仮のテーブルを作り、「推定」と記録する</td></tr></tbody></table></div></section>
+
+<section class="band zone"><h2>言葉の種類を分ける</h2><p>混乱しやすいのは、考え方、ファイル形式、製品が同じように並ぶためです。</p>
+<div class="scroll"><table class="stack"><thead><tr><th>言葉</th><th>種類</th><th>ひとことで</th><th>1つに決まるか</th></tr></thead><tbody>
+<tr><td>Fact</td><td data-l="種類">考え方</td><td>1ファイルから取ったメモ</td><td data-l="決まるか">手順はほぼ1通り。形式は自由</td></tr>
+<tr><td>link（名前解決）</td><td data-l="種類">考え方</td><td>名前が何を指すかを決める</td><td data-l="決まるか">決まらない。方法が複数ある</td></tr>
+<tr><td>SCIP</td><td data-l="種類">ファイル形式</td><td>名前解決の答えを書いたファイル</td><td data-l="決まるか">形式は1つ。作るツールは言語別</td></tr>
+<tr><td>scip-python など</td><td data-l="種類">ツール</td><td>ソースを自分で読み、名前解決までしてSCIPに書く</td><td data-l="決まるか">言語ごとに選ぶ</td></tr>
+<tr><td>CodeGraph</td><td data-l="種類">製品</td><td>Factからグラフまでを行う</td><td data-l="決まるか">どちらかを選ぶ</td></tr>
+<tr><td>spannercg</td><td data-l="種類">製品</td><td>CodeGraphから派生。SCIPを読める</td><td data-l="決まるか">どちらかを選ぶ</td></tr>
+<tr><td>ラッパー</td><td data-l="種類">自作</td><td>変換、DB解析、repo間、Spannerへの書き込み</td><td data-l="決まるか">自分たちで設計する</td></tr></tbody></table></div>
+<p class="mut" style="margin-top:20px"><small>2026年12月26日時点。青い経路は推奨で、決定ではありません。実際に使うPython repoで精度を測ってから確定します。</small></p></section></main>
+
+<script>{
+const say={py:'SCIPを作ってspannercgに渡します。まず依存ライブラリなしで始めます。',go:'SCIPを試し、作れれば使います。依存の取得が必要になる見込みで、まだ検証していません。',ja:'ビルドの準備が重いので、最初はSCIPなしで始めます。必要なrepoだけ後からSCIPを足します。',tf:'SCIPの対象外です。spannercgの推理を使い、別repoのmoduleは自作でつなぎます。'};
+const pick=v=>{document.querySelectorAll('.pick button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));document.querySelectorAll('#flow [data-l]').forEach(e=>e.classList.toggle('on',e.dataset.l.split(' ').includes(v)));document.getElementById('say').textContent=say[v]};
+document.querySelectorAll('.pick button').forEach(b=>b.addEventListener('click',()=>pick(b.dataset.v)));pick('py');
+const L=[['ソースを木にする','f担当','f担当','f担当'],['関数やクラスを見つける','f担当','f担当','f担当'],['型を調べる','p簡易','p簡易','f担当'],['名前が何を指すか決める','f推理','f推理かSCIP','f担当'],['誰から誰への辺にする','f担当','f担当','c–'],['APIの入口を見つける','f担当','p一部','c–','p補う'],['グラフの保存と差分更新','f担当','f担当','c–'],['DB解析','c–','c–','c–','f担当'],['repo間、CI/CD','c–','p一部','c–','f担当'],['orgのSpannerへ書く','c–','c–','c–','f担当']].map(r=>r.length<5?[...r,'c–']:r);
+document.getElementById('lane').innerHTML=['工程','Code­Graph','span­nercg','SCIPツール','自作'].map((h,i)=>`<div class="h" style="text-align:${i?'center':'start'}">${h}</div>`).join('')+L.map(r=>`<div>${r[0]}</div>`+r.slice(1).map(c=>`<div class="c ${c[0]}">${c.slice(1)}</div>`).join('')).join('');
+const B=[['Flask',[['SCIP、依存あり',61.0,1],['SCIP、依存なし',59.7,1],['CodeGraphの推理',43.9],['spannercgの推理',42.9]]],['httpx',[['SCIP、依存あり',78.3,1],['SCIP、依存なし',78.3,1],['CodeGraphの推理',59.0],['spannercgの推理',52.0]]]];
+document.getElementById('bars').innerHTML=B.map(([n,r])=>`<div><h3>${n}</h3>${r.map(([l,v,k])=>`<div class="b ${k?'k':''}"><div><span>${l}</span><b>${v.toFixed(1)}%</b></div><i style="width:${v}%"></i></div>`).join('')}</div>`).join('');
+}</script></body></html>
