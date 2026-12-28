@@ -33,6 +33,7 @@ https://claude.ai/artifact/DQMxkA3pZoA7kN91EMRcBV （※作成者のみ閲覧可
 | [docs/03-architecture.md](docs/03-architecture.md) | リファレンスアーキテクチャ、7コンポーネント、設計原則、パターン/アンチパターン |
 | [docs/04-implementations.md](docs/04-implementations.md) | 事例（StrongDM, OpenAI, Cloudflare/Astro, Warp, Spotify ほか）とOSS/製品カタログ |
 | [docs/05-critiques.md](docs/05-critiques.md) | 批判・懐疑論・未解決問題（レビューのボトルネック、理解負債、コスト、セキュリティ） |
+| [docs/code-graph/](docs/code-graph/) | コードグラフの解析方式の検討（ADR、精度テスト、図解） |
 | [docs/glossary.md](docs/glossary.md) | 用語集（NLSpec, Digital Twin Universe, Harness Engineering, Holdout Scenario …） |
 | [templates/factory-design-checklist.md](templates/factory-design-checklist.md) | 自社でファクトリーを設計するためのチェックリスト |
 | [templates/label-state-machine.md](templates/label-state-machine.md) | GitHubラベルをステートマシンにする最小構成の設計例 |
